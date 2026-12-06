@@ -17,11 +17,13 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.time.DayOfWeek
 import javax.inject.Inject
 
 data class SettingsUiState(
     val isBusy: Boolean = false,
     val dailyGoalMinutes: Int = SettingsRepository.DEFAULT_DAILY_GOAL_MINUTES,
+    val restDays: Set<DayOfWeek> = emptySet(),
     val message: String? = null,
     val pendingImport: StudyTrackBackup? = null,
     val pendingImportPreview: BackupPreview? = null,
@@ -44,11 +46,22 @@ class SettingsViewModel @Inject constructor(
                 _uiState.update { it.copy(dailyGoalMinutes = minutes) }
             }
         }
+        viewModelScope.launch {
+            settingsRepository.restDays.collect { days ->
+                _uiState.update { it.copy(restDays = days) }
+            }
+        }
     }
 
     fun setDailyGoalMinutes(minutes: Int) {
         viewModelScope.launch {
             settingsRepository.setDailyGoalMinutes(minutes)
+        }
+    }
+
+    fun toggleRestDay(day: DayOfWeek) {
+        viewModelScope.launch {
+            settingsRepository.toggleRestDay(day)
         }
     }
 

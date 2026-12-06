@@ -35,10 +35,15 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.studytrack.domain.usecases.ChartPoint
 import com.studytrack.domain.usecases.DailyGoalPoint
+import com.studytrack.domain.usecases.DurationBucket
 import com.studytrack.domain.usecases.HourlyPoint
 import com.studytrack.domain.usecases.ProductivityAnalytics
 import com.studytrack.domain.usecases.WeekdayPoint
+import com.studytrack.domain.usecases.WeekdayVsWeekendStats
+import com.studytrack.ui.components.StudyCalendarCard
 import java.time.DayOfWeek
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
 import java.time.format.TextStyle
 import java.util.Locale
 
@@ -112,6 +117,16 @@ fun StatisticsScreen(
         }
 
         item {
+            Spacer(modifier = Modifier.height(16.dp))
+            StudyCalendarCard(
+                analytics = analytics,
+                projectName = state::projectName,
+                projectColor = state::projectColor,
+                modifier = Modifier.padding(horizontal = 16.dp)
+            )
+        }
+
+        item {
             Spacer(modifier = Modifier.height(12.dp))
             Row(
                 modifier = Modifier
@@ -170,6 +185,7 @@ fun StatisticsScreen(
                 title = chartTitle,
                 data = chartData,
                 accentColor = MaterialTheme.colorScheme.primary,
+                goalHours = if (state.selectedTab == 0) analytics.dailyGoalMinutes / 60f else null,
                 modifier = Modifier.padding(horizontal = 16.dp)
             )
         }
@@ -192,6 +208,23 @@ fun StatisticsScreen(
 
         item {
             Spacer(modifier = Modifier.height(16.dp))
+            SessionQualityCard(
+                buckets = analytics.durationBuckets,
+                deepWorkPercent = analytics.deepWorkPercent,
+                modifier = Modifier.padding(horizontal = 16.dp)
+            )
+        }
+
+        item {
+            Spacer(modifier = Modifier.height(16.dp))
+            PersonalRecordsCard(
+                analytics = analytics,
+                modifier = Modifier.padding(horizontal = 16.dp)
+            )
+        }
+
+        item {
+            Spacer(modifier = Modifier.height(16.dp))
             InsightCard(
                 analytics = analytics,
                 projectName = state.projectName(analytics.topProjectId) ?: "Nessun progetto",
@@ -202,6 +235,23 @@ fun StatisticsScreen(
         item {
             Spacer(modifier = Modifier.height(16.dp))
             ResearchTipsCard(modifier = Modifier.padding(horizontal = 16.dp))
+        }
+
+        if (state.projectGoals.isNotEmpty()) {
+            item {
+                Spacer(modifier = Modifier.height(24.dp))
+                Text(
+                    text = "OBIETTIVI PER PROGETTO",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 24.dp)
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                ProjectGoalsSection(
+                    items = state.projectGoals,
+                    modifier = Modifier.padding(horizontal = 16.dp)
+                )
+            }
         }
 
         item {
@@ -544,6 +594,7 @@ private fun BarChartSection(
     title: String,
     data: List<ChartPoint>,
     accentColor: Color,
+    goalHours: Float? = null,
     modifier: Modifier = Modifier
 ) {
     Card(
@@ -551,12 +602,26 @@ private fun BarChartSection(
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
-            Text(
-                text = title.uppercase(),
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                fontWeight = FontWeight.Bold
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = title.uppercase(),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    fontWeight = FontWeight.Bold
+                )
+                if (goalHours != null && goalHours > 0f) {
+                    Text(
+                        text = "Obiettivo: %.1fh".format(goalHours),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = PositiveGreen,
+                        fontWeight = FontWeight.Medium
+                    )
+                }
+            }
             Spacer(modifier = Modifier.height(12.dp))
 
             if (data.isEmpty() || data.all { it.totalMillis == 0L }) {
@@ -575,61 +640,90 @@ private fun BarChartSection(
                 return@Column
             }
 
-            val maxHours = (data.maxOfOrNull { millisToHours(it.totalMillis) } ?: 1f)
-                .coerceAtLeast(1f)
+            val maxHours = maxOf(
+                data.maxOfOrNull { millisToHours(it.totalMillis) } ?: 1f,
+                goalHours ?: 0f,
+                1f
+            )
 
-            Row(
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(170.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.Bottom
+                    .height(170.dp)
             ) {
-                data.forEach { item ->
-                    val hours = millisToHours(item.totalMillis)
-                    val ratio = (hours / maxHours).coerceIn(0f, 1f)
-                    val animatedRatio by animateFloatAsState(
-                        targetValue = ratio,
-                        label = "barHeight"
-                    )
-
-                    Column(
+                if (goalHours != null && goalHours > 0f) {
+                    val goalRatio = (goalHours / maxHours).coerceIn(0f, 1f)
+                    Canvas(
                         modifier = Modifier
-                            .weight(1f)
-                            .fillMaxHeight(),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Bottom
+                            .fillMaxWidth()
+                            .height(120.dp)
+                            .align(Alignment.BottomCenter)
+                            .padding(bottom = 24.dp)
                     ) {
-                        if (hours > 0f) {
+                        val y = size.height * (1f - goalRatio)
+                        drawLine(
+                            color = PositiveGreen.copy(alpha = 0.7f),
+                            start = Offset(0f, y),
+                            end = Offset(size.width, y),
+                            strokeWidth = 1.5.dp.toPx(),
+                            pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 8f))
+                        )
+                    }
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxSize(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.Bottom
+                ) {
+                    data.forEach { item ->
+                        val hours = millisToHours(item.totalMillis)
+                        val ratio = (hours / maxHours).coerceIn(0f, 1f)
+                        val animatedRatio by animateFloatAsState(
+                            targetValue = ratio,
+                            label = "barHeight"
+                        )
+                        val barColor = when {
+                            hours <= 0f -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f)
+                            goalHours != null && hours >= goalHours -> PositiveGreen
+                            else -> accentColor
+                        }
+
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxHeight(),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Bottom
+                        ) {
+                            if (hours > 0f) {
+                                Text(
+                                    text = "%.1fh".format(hours),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1
+                                )
+                                Spacer(modifier = Modifier.height(4.dp))
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth(0.62f)
+                                    .height(
+                                        (120 * animatedRatio).dp.coerceAtLeast(
+                                            if (hours > 0f) 6.dp else 2.dp
+                                        )
+                                    )
+                                    .clip(RoundedCornerShape(topStart = 4.dp, topEnd = 4.dp))
+                                    .background(barColor)
+                            )
+                            Spacer(modifier = Modifier.height(8.dp))
                             Text(
-                                text = "%.1fh".format(hours),
+                                text = item.label,
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1
                             )
-                            Spacer(modifier = Modifier.height(4.dp))
                         }
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth(0.62f)
-                                .height(
-                                    (120 * animatedRatio).dp.coerceAtLeast(
-                                        if (hours > 0f) 6.dp else 2.dp
-                                    )
-                                )
-                                .clip(RoundedCornerShape(topStart = 4.dp, topEnd = 4.dp))
-                                .background(
-                                    if (hours > 0f) accentColor
-                                    else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f)
-                                )
-                        )
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Text(
-                            text = item.label,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1
-                        )
                     }
                 }
             }
@@ -687,6 +781,7 @@ private fun TrendCard(
                 val dailyColor = MaterialTheme.colorScheme.primary
                 val averageColor = MaterialTheme.colorScheme.secondary
                 val gridColor = MaterialTheme.colorScheme.surfaceVariant
+                val goalMillis = analytics.dailyGoalMinutes.coerceAtLeast(15) * 60_000L
 
                 Canvas(
                     modifier = Modifier
@@ -694,9 +789,10 @@ private fun TrendCard(
                         .height(150.dp)
                 ) {
                     val points = analytics.last14Days
-                    val maxValue = points.maxOf {
-                        maxOf(it.totalMillis, it.movingAverageMillis)
-                    }.coerceAtLeast(1L).toFloat()
+                    val maxValue = maxOf(
+                        points.maxOf { maxOf(it.totalMillis, it.movingAverageMillis) },
+                        goalMillis
+                    ).coerceAtLeast(1L).toFloat()
                     val xStep = if (points.size > 1) size.width / (points.size - 1) else size.width
                     val chartHeight = size.height - 8.dp.toPx()
                     fun x(index: Int) = index * xStep
@@ -711,6 +807,15 @@ private fun TrendCard(
                             strokeWidth = 1.dp.toPx()
                         )
                     }
+
+                    val goalY = y(goalMillis)
+                    drawLine(
+                        color = PositiveGreen.copy(alpha = 0.7f),
+                        start = Offset(0f, goalY),
+                        end = Offset(size.width, goalY),
+                        strokeWidth = 1.5.dp.toPx(),
+                        pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 8f))
+                    )
 
                     val dailyPath = Path()
                     val averagePath = Path()
@@ -787,9 +892,10 @@ private fun TrendCard(
                     )
                 }
                 Spacer(modifier = Modifier.height(10.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                    LegendDot(color = dailyColor, text = "Tempo giornaliero")
-                    LegendDot(color = averageColor, text = "Media 7 giorni")
+                Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                    LegendDot(color = dailyColor, text = "Giornaliero")
+                    LegendDot(color = averageColor, text = "Media 7gg")
+                    LegendDot(color = PositiveGreen, text = "Obiettivo")
                 }
             }
         }
@@ -874,6 +980,366 @@ private fun WhenYouStudyCard(
             )
             Spacer(modifier = Modifier.height(8.dp))
             WeekdayBars(analytics.weekdayTotals, analytics.peakWeekday)
+
+            Spacer(modifier = Modifier.height(16.dp))
+            WeekdayVsWeekendSection(analytics.weekdayVsWeekend)
+        }
+    }
+}
+
+@Composable
+private fun WeekdayVsWeekendSection(stats: WeekdayVsWeekendStats) {
+    val maxAvg = maxOf(stats.weekdayAvgMillis, stats.weekendAvgMillis, 1L).toFloat()
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(
+            text = "Media feriali vs weekend (30gg)",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        ComparisonBarRow(
+            label = "Feriali (Lun–Ven)",
+            duration = formatDuration(stats.weekdayAvgMillis),
+            ratio = (stats.weekdayAvgMillis / maxAvg).coerceIn(0f, 1f),
+            color = MaterialTheme.colorScheme.primary
+        )
+        ComparisonBarRow(
+            label = "Weekend (Sab–Dom)",
+            duration = formatDuration(stats.weekendAvgMillis),
+            ratio = (stats.weekendAvgMillis / maxAvg).coerceIn(0f, 1f),
+            color = MaterialTheme.colorScheme.secondary
+        )
+    }
+}
+
+@Composable
+private fun ComparisonBarRow(
+    label: String,
+    duration: String,
+    ratio: Float,
+    color: Color
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            Text(
+                text = "$duration/giorno",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                fontWeight = FontWeight.Medium
+            )
+        }
+        LinearProgressIndicator(
+            progress = { ratio },
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(6.dp)
+                .clip(RoundedCornerShape(50)),
+            color = color,
+            trackColor = MaterialTheme.colorScheme.surfaceVariant
+        )
+    }
+}
+
+@Composable
+private fun SessionQualityCard(
+    buckets: List<DurationBucket>,
+    deepWorkPercent: Int,
+    modifier: Modifier = Modifier
+) {
+    Card(
+        modifier = modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+    ) {
+        Column(modifier = Modifier.padding(16.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "QUALITÀ DELLE SESSIONI",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.primary,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 1.sp
+                    )
+                    Text(
+                        text = "Distribuzione durate · ultimi 30 giorni",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                val deepColor = if (deepWorkPercent >= 60) PositiveGreen else MaterialTheme.colorScheme.primary
+                Surface(
+                    shape = RoundedCornerShape(50),
+                    color = deepColor.copy(alpha = 0.14f)
+                ) {
+                    Text(
+                        text = "Deep Work $deepWorkPercent%",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = deepColor,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(14.dp))
+
+            val totalSessions = buckets.sumOf { it.sessionCount }
+            if (totalSessions == 0) {
+                Text(
+                    text = "Nessuna sessione completata negli ultimi 30 giorni.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            } else {
+                val maxCount = (buckets.maxOfOrNull { it.sessionCount } ?: 1).coerceAtLeast(1)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(110.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.Bottom
+                ) {
+                    buckets.forEachIndexed { index, bucket ->
+                        val ratio = bucket.sessionCount.toFloat() / maxCount
+                        val barColor = when (index) {
+                            0 -> NegativeRed
+                            1 -> Color(0xFFFFC107)
+                            2 -> MaterialTheme.colorScheme.primary
+                            else -> PositiveGreen
+                        }
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxHeight(),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Bottom
+                        ) {
+                            Text(
+                                text = "${bucket.sessionCount}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth(0.55f)
+                                    .height(
+                                        (56 * ratio).dp.coerceAtLeast(
+                                            if (bucket.sessionCount > 0) 6.dp else 2.dp
+                                        )
+                                    )
+                                    .clip(RoundedCornerShape(topStart = 4.dp, topEnd = 4.dp))
+                                    .background(
+                                        if (bucket.sessionCount > 0) barColor
+                                        else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
+                                    )
+                            )
+                            Spacer(modifier = Modifier.height(6.dp))
+                            Text(
+                                text = bucket.label,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1
+                            )
+                        }
+                    }
+                }
+                Spacer(modifier = Modifier.height(8.dp))
+                Text(
+                    text = "Deep Work = % di tempo in sessioni da almeno 25 minuti.",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun PersonalRecordsCard(
+    analytics: ProductivityAnalytics,
+    modifier: Modifier = Modifier
+) {
+    val dateFormatter = remember { DateTimeFormatter.ofPattern("d MMM yyyy", Locale.ITALIAN) }
+    Card(
+        modifier = modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+    ) {
+        Column(modifier = Modifier.padding(16.dp)) {
+            Text(
+                text = "RECORD PERSONALI",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.primary,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 1.sp
+            )
+            Spacer(modifier = Modifier.height(12.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                InsightMiniCard(
+                    label = "Miglior streak",
+                    value = "${analytics.bestGoalStreakDays} gg",
+                    detail = "Attuale: ${analytics.goalStreakDays} gg",
+                    modifier = Modifier.weight(1f)
+                )
+                InsightMiniCard(
+                    label = "Giorno record",
+                    value = formatDuration(analytics.bestDayMillis),
+                    detail = analytics.bestDayDate?.format(dateFormatter) ?: "—",
+                    modifier = Modifier.weight(1f)
+                )
+            }
+            Spacer(modifier = Modifier.height(10.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                InsightMiniCard(
+                    label = "Sessione più lunga",
+                    value = formatDuration(analytics.longestSessionMillis),
+                    detail = "Record singolo",
+                    modifier = Modifier.weight(1f)
+                )
+                InsightMiniCard(
+                    label = "Media mese",
+                    value = "${formatDuration(analytics.avgDailyThisMonthMillis)}/g",
+                    detail = "Totale: ${formatDuration(analytics.totalAllTimeMillis)}",
+                    modifier = Modifier.weight(1f)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ProjectGoalsSection(
+    items: List<ProjectGoalItem>,
+    modifier: Modifier = Modifier
+) {
+    val dateFormatter = remember { DateTimeFormatter.ofPattern("d MMM yyyy", Locale.ITALIAN) }
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        items.forEach { item ->
+            val pColor = try {
+                Color(android.graphics.Color.parseColor(item.project.colorHex))
+            } catch (_: Exception) {
+                MaterialTheme.colorScheme.primary
+            }
+            Card(
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier.padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(10.dp)
+                                    .clip(CircleShape)
+                                    .background(pColor)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = item.project.name,
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+                        item.daysRemaining?.let { days ->
+                            val badgeText = when {
+                                days > 1 -> "Tra $days giorni"
+                                days == 1L -> "Domani"
+                                days == 0L -> "Oggi!"
+                                else -> "Passato"
+                            }
+                            Surface(
+                                shape = RoundedCornerShape(50),
+                                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
+                            ) {
+                                Text(
+                                    text = badgeText,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                )
+                            }
+                        }
+                    }
+
+                    if (item.targetMillis != null && item.targetMillis > 0L) {
+                        val ratio = (item.studiedMillis.toFloat() / item.targetMillis).coerceIn(0f, 1f)
+                        val pct = (ratio * 100).toInt()
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(
+                                text = "${formatDuration(item.studiedMillis)} / ${formatDuration(item.targetMillis)}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Text(
+                                text = "$pct%",
+                                style = MaterialTheme.typography.bodySmall,
+                                fontWeight = FontWeight.Bold,
+                                color = if (ratio >= 1f) PositiveGreen else pColor
+                            )
+                        }
+                        LinearProgressIndicator(
+                            progress = { ratio },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(6.dp)
+                                .clip(RoundedCornerShape(50)),
+                            color = if (ratio >= 1f) PositiveGreen else pColor,
+                            trackColor = MaterialTheme.colorScheme.surfaceVariant
+                        )
+                    } else {
+                        Text(
+                            text = "Studiato: ${formatDuration(item.studiedMillis)}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+
+                    val details = buildList {
+                        item.project.examDateEpochDay?.let { epoch ->
+                            add("Esame: ${LocalDate.ofEpochDay(epoch).format(dateFormatter)}")
+                        }
+                        item.recommendedDailyMillis?.takeIf { it > 0L }?.let { rec ->
+                            add("Ritmo consigliato: ~${formatDuration(rec)}/giorno")
+                        }
+                    }
+                    if (details.isNotEmpty()) {
+                        Text(
+                            text = details.joinToString(" · "),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
         }
     }
 }

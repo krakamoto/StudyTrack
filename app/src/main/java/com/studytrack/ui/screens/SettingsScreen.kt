@@ -10,6 +10,7 @@ import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.FileDownload
 import androidx.compose.material.icons.filled.FileUpload
 import androidx.compose.material.icons.filled.Flag
+import androidx.compose.material.icons.filled.Hotel
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -22,6 +23,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.studytrack.BuildConfig
 import com.studytrack.data.settings.SettingsRepository
 import java.text.SimpleDateFormat
+import java.time.DayOfWeek
 import java.util.Date
 import java.util.Locale
 import kotlin.math.roundToInt
@@ -142,6 +144,18 @@ fun SettingsScreen(
                             )
                         }
                     }
+                }
+            }
+            item {
+                SettingsCard(
+                    icon = { Icon(Icons.Filled.Hotel, contentDescription = null) },
+                    title = "Giorni di riposo",
+                    description = "I giorni di riposo appaiono neutri sul calendario e non interrompono la streak se non studi."
+                ) {
+                    RestDaysSelector(
+                        selectedDays = state.restDays,
+                        onToggle = viewModel::toggleRestDay
+                    )
                 }
             }
             item {
@@ -315,6 +329,41 @@ private fun formatGoal(minutes: Int): String {
         hours == 0 -> "${remaining}m"
         remaining == 0 -> "${hours}h"
         else -> "${hours}h ${remaining}m"
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun RestDaysSelector(
+    selectedDays: Set<DayOfWeek>,
+    onToggle: (DayOfWeek) -> Unit
+) {
+    val days = listOf(
+        DayOfWeek.MONDAY to "Lun",
+        DayOfWeek.TUESDAY to "Mar",
+        DayOfWeek.WEDNESDAY to "Mer",
+        DayOfWeek.THURSDAY to "Gio",
+        DayOfWeek.FRIDAY to "Ven",
+        DayOfWeek.SATURDAY to "Sab",
+        DayOfWeek.SUNDAY to "Dom"
+    )
+    FlowRow(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        days.forEach { (day, label) ->
+            val selected = day in selectedDays
+            FilterChip(
+                selected = selected,
+                onClick = { onToggle(day) },
+                label = { Text(label, maxLines = 1) },
+                colors = FilterChipDefaults.filterChipColors(
+                    selectedContainerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.2f),
+                    selectedLabelColor = MaterialTheme.colorScheme.primary
+                )
+            )
+        }
     }
 }
 

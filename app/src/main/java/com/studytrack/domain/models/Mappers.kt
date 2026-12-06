@@ -29,12 +29,16 @@ fun ProjectEntity.toDomain() = Project(
     id = id,
     name = name,
     colorHex = colorHex,
-    createdAt = createdAt
+    createdAt = createdAt,
+    targetMinutes = targetMinutes,
+    examDateEpochDay = examDateEpochDay
 )
 
 fun Project.toEntity() = ProjectEntity(
     id = id,
     name = name,
     colorHex = colorHex,
-    createdAt = createdAt
+    createdAt = createdAt,
+    targetMinutes = targetMinutes,
+    examDateEpochDay = examDateEpochDay
 )

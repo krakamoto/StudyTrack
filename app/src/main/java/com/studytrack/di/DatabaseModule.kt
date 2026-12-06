@@ -23,7 +23,9 @@ object DatabaseModule {
             context,
             StudyTrackDatabase::class.java,
             StudyTrackDatabase.DATABASE_NAME
-        ).build()
+        )
+            .addMigrations(StudyTrackDatabase.MIGRATION_1_2)
+            .build()
 
     @Provides
     fun provideTimeEntryDao(db: StudyTrackDatabase): TimeEntryDao = db.timeEntryDao()

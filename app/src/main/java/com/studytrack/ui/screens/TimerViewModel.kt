@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import com.studytrack.data.entities.ProjectEntity
 import com.studytrack.data.entities.TimeEntryEntity
 import com.studytrack.data.repository.StudyTrackRepository
+import com.studytrack.data.settings.SettingsRepository
 import com.studytrack.domain.usecases.StartTimerUseCase
 import com.studytrack.domain.usecases.StopTimerUseCase
 import com.studytrack.notifications.TimerNotificationService
@@ -29,7 +30,10 @@ data class TimerUiState(
     val projects: List<ProjectEntity> = emptyList(),
     val showProjectDropdown: Boolean = false,
     val entryToEdit: TimeEntryEntity? = null,
-    val isSyncing: Boolean = false
+    val isSyncing: Boolean = false,
+    val dailyGoalMinutes: Int = SettingsRepository.DEFAULT_DAILY_GOAL_MINUTES,
+    val completedTodayMillis: Long = 0L,
+    val todayStartMillis: Long = 0L
 ) {
     val elapsedDisplay: String
         get() {
@@ -40,6 +44,26 @@ data class TimerUiState(
             return "%02d:%02d:%02d".format(h, m, s)
         }
 
+    val liveTodayMillis: Long
+        get() {
+            val runningPortion = if (isRunning && runningStartTime > 0L) {
+                val effectiveStart = maxOf(runningStartTime, todayStartMillis)
+                (runningStartTime + elapsedMillis - effectiveStart).coerceAtLeast(0L)
+            } else {
+                0L
+            }
+            return completedTodayMillis + runningPortion
+        }
+
+    val dailyGoalMillis: Long
+        get() = dailyGoalMinutes.coerceAtLeast(15) * 60_000L
+
+    val todayGoalProgress: Float
+        get() = (liveTodayMillis.toFloat() / dailyGoalMillis.coerceAtLeast(1L)).coerceIn(0f, 1f)
+
+    val remainingGoalMillis: Long
+        get() = (dailyGoalMillis - liveTodayMillis).coerceAtLeast(0L)
+
     fun projectFor(id: Long?) = projects.firstOrNull { it.id == id }
 }
 
@@ -47,6 +71,7 @@ data class TimerUiState(
 class TimerViewModel @Inject constructor(
     @ApplicationContext private val appContext: Context,
     private val repository: StudyTrackRepository,
+    private val settingsRepository: SettingsRepository,
     private val startTimerUseCase: StartTimerUseCase,
     private val stopTimerUseCase: StopTimerUseCase
 ) : ViewModel() {
@@ -62,6 +87,15 @@ class TimerViewModel @Inject constructor(
         observeRunningEntry()
         observeProjects()
         observeRecentEntries()
+        observeDailyGoal()
+    }
+
+    private fun observeDailyGoal() {
+        viewModelScope.launch {
+            settingsRepository.dailyGoalMinutes.collect { minutes ->
+                _uiState.update { it.copy(dailyGoalMinutes = minutes) }
+            }
+        }
     }
 
     private fun observeRunningEntry() {
@@ -116,10 +150,20 @@ class TimerViewModel @Inject constructor(
             }
             cal.timeInMillis
         }
+        _uiState.update { it.copy(todayStartMillis = todayStart) }
         viewModelScope.launch {
             repository.getEntriesByDateRange(todayStart, Long.MAX_VALUE).collect { entries ->
+                val completed = entries.filter { !it.isRunning && it.endTime != null }
+                val completedMillis = completed.sumOf { entry ->
+                    val end = entry.endTime ?: entry.startTime
+                    (end - maxOf(entry.startTime, todayStart)).coerceAtLeast(0L)
+                }
                 _uiState.update { state ->
-                    state.copy(recentEntries = entries.filter { !it.isRunning }.take(5))
+                    state.copy(
+                        recentEntries = completed.take(5),
+                        completedTodayMillis = completedMillis,
+                        todayStartMillis = todayStart
+                    )
                 }
             }
         }

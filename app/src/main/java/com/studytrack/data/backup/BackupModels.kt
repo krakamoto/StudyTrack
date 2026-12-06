@@ -16,7 +16,7 @@ data class StudyTrackBackup(
 ) {
     companion object {
         const val FORMAT = "studytrack-backup"
-        const val CURRENT_VERSION = 1
+        const val CURRENT_VERSION = 2
     }
 }
 
@@ -25,7 +25,9 @@ data class ProjectBackup(
     val id: Long,
     val name: String,
     val colorHex: String,
-    val createdAt: Long
+    val createdAt: Long,
+    val targetMinutes: Int? = null,
+    val examDateEpochDay: Long? = null
 )
 
 @Serializable

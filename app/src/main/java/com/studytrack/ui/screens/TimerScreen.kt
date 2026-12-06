@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Edit
@@ -38,6 +39,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.studytrack.ui.components.TimeEntryCard
 import com.studytrack.ui.components.TimerDisplay
 import com.studytrack.ui.components.TogglTimeDialDialog
+import com.studytrack.ui.components.calendarDayColor
 import com.studytrack.ui.components.formatDuration
 import java.text.SimpleDateFormat
 import java.util.*
@@ -277,7 +279,16 @@ fun TimerScreen(
                     }
                 }
 
-                Spacer(modifier = Modifier.height(32.dp))
+                Spacer(modifier = Modifier.height(20.dp))
+
+                DailyGoalBanner(
+                    liveTodayMillis = state.liveTodayMillis,
+                    goalMillis = state.dailyGoalMillis,
+                    progress = state.todayGoalProgress,
+                    remainingMillis = state.remainingGoalMillis
+                )
+
+                Spacer(modifier = Modifier.height(20.dp))
 
                 if (state.recentEntries.isNotEmpty()) {
                     Text(
@@ -312,5 +323,82 @@ fun TimerScreen(
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun DailyGoalBanner(
+    liveTodayMillis: Long,
+    goalMillis: Long,
+    progress: Float,
+    remainingMillis: Long
+) {
+    val barColor = calendarDayColor(
+        progress = if (goalMillis > 0L) liveTodayMillis.toFloat() / goalMillis else 0f,
+        totalMillis = liveTodayMillis,
+        isFuture = false,
+        isRestDay = false,
+        surfaceVariant = MaterialTheme.colorScheme.surfaceVariant
+    )
+    val achieved = liveTodayMillis >= goalMillis
+
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "Obiettivo oggi",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    fontWeight = FontWeight.Medium
+                )
+                Text(
+                    text = "${formatShortDuration(liveTodayMillis)} / ${formatShortDuration(goalMillis)}",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+            LinearProgressIndicator(
+                progress = { progress },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(7.dp)
+                    .clip(RoundedCornerShape(50)),
+                color = barColor,
+                trackColor = MaterialTheme.colorScheme.surfaceVariant
+            )
+            Text(
+                text = if (achieved) {
+                    "Obiettivo giornaliero raggiunto!"
+                } else {
+                    "Mancano ${formatShortDuration(remainingMillis)} all'obiettivo"
+                },
+                style = MaterialTheme.typography.labelSmall,
+                color = if (achieved) Color(0xFF4CAF50) else MaterialTheme.colorScheme.onSurfaceVariant,
+                fontWeight = if (achieved) FontWeight.SemiBold else FontWeight.Normal
+            )
+        }
+    }
+}
+
+private fun formatShortDuration(millis: Long): String {
+    val totalMinutes = millis / 60_000L
+    val hours = totalMinutes / 60
+    val minutes = totalMinutes % 60
+    return when {
+        hours > 0 && minutes > 0 -> "${hours}h ${minutes}m"
+        hours > 0 -> "${hours}h"
+        minutes > 0 -> "${minutes}m"
+        else -> "0m"
     }
 }

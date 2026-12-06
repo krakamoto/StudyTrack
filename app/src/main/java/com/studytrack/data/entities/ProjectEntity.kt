@@ -9,5 +9,7 @@ data class ProjectEntity(
     val id: Long = 0,
     val name: String,
     val colorHex: String,      // e.g. "#E50914"
-    val createdAt: Long        // epoch millis
+    val createdAt: Long,       // epoch millis
+    val targetMinutes: Int? = null,
+    val examDateEpochDay: Long? = null
 )

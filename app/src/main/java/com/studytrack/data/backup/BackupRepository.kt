@@ -28,7 +28,9 @@ class BackupRepository @Inject constructor(
                     id = project.id,
                     name = project.name,
                     colorHex = project.colorHex,
-                    createdAt = project.createdAt
+                    createdAt = project.createdAt,
+                    targetMinutes = project.targetMinutes,
+                    examDateEpochDay = project.examDateEpochDay
                 )
             },
             timeEntries = database.timeEntryDao().getAllEntriesOnce().map { entry ->
@@ -66,7 +68,9 @@ class BackupRepository @Inject constructor(
                         id = project.id,
                         name = project.name,
                         colorHex = project.colorHex,
-                        createdAt = project.createdAt
+                        createdAt = project.createdAt,
+                        targetMinutes = project.targetMinutes,
+                        examDateEpochDay = project.examDateEpochDay
                     )
                 }
             )

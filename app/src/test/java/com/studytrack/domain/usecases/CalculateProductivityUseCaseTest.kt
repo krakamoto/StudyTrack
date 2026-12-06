@@ -3,6 +3,7 @@ package com.studytrack.domain.usecases
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.ZoneOffset
@@ -165,6 +166,90 @@ class CalculateProductivityUseCaseTest {
         assertEquals(100, analytics.focusScore)
         assertEquals(7, analytics.activeDaysLast7Days)
         assertEquals(100, analytics.consistencyPercent)
+    }
+
+    @Test
+    fun `rest day preserves goal streak and is excluded from focus score denominator`() {
+        // today = 2026-01-15 (Thursday). Let's mark Wednesday (2026-01-14) as rest day.
+        val analytics = calculator(
+            sessions = listOf(
+                session(today, 9, 0, 11, 0),
+                // skipped 2026-01-14 (Wednesday, rest day)
+                session(today.minusDays(2), 9, 0, 11, 0)
+            ),
+            dailyGoalMinutes = 120,
+            restDays = setOf(DayOfWeek.WEDNESDAY),
+            today = today,
+            zone = zone,
+            locale = Locale.US
+        )
+
+        assertEquals(2, analytics.goalStreakDays)
+        assertEquals(2, analytics.bestGoalStreakDays)
+        // 2 full days out of 6 non-rest days in last 7 days = 33%
+        assertEquals(33, analytics.goalCompletionPercent)
+    }
+
+    @Test
+    fun `computes best goal streak across historical gaps`() {
+        val analytics = calculator(
+            sessions = listOf(
+                session(today, 9, 0, 10, 0),
+                // gap on today.minusDays(1)
+                session(today.minusDays(10), 9, 0, 10, 0),
+                session(today.minusDays(11), 9, 0, 10, 0),
+                session(today.minusDays(12), 9, 0, 10, 0)
+            ),
+            dailyGoalMinutes = 60,
+            today = today,
+            zone = zone,
+            locale = Locale.US
+        )
+
+        assertEquals(1, analytics.goalStreakDays)
+        assertEquals(3, analytics.bestGoalStreakDays)
+    }
+
+    @Test
+    fun `computes duration buckets and deep work percent`() {
+        val analytics = calculator(
+            sessions = listOf(
+                session(today, 8, 0, 8, 10),   // 10m -> <15m
+                session(today, 9, 0, 9, 20),   // 20m -> 15-30m
+                session(today, 10, 0, 10, 45), // 45m -> 30-60m (deep work)
+                session(today, 14, 0, 15, 30)  // 90m -> >60m (deep work)
+            ),
+            today = today,
+            zone = zone,
+            locale = Locale.US
+        )
+
+        assertEquals(4, analytics.durationBuckets.size)
+        assertEquals(1, analytics.durationBuckets[0].sessionCount)
+        assertEquals(1, analytics.durationBuckets[1].sessionCount)
+        assertEquals(1, analytics.durationBuckets[2].sessionCount)
+        assertEquals(1, analytics.durationBuckets[3].sessionCount)
+        // Deep work = 135m / 165m = 82%
+        assertEquals(82, analytics.deepWorkPercent)
+    }
+
+    @Test
+    fun `populates dailyDetailsByDate with project breakdown across midnight`() {
+        val yesterday = today.minusDays(1)
+        val start = yesterday.atTime(LocalTime.of(23, 30)).toInstant(zone).toEpochMilli()
+        val end = today.atTime(LocalTime.of(0, 30)).toInstant(zone).toEpochMilli()
+        val analytics = calculator(
+            sessions = listOf(StudySession(startTime = start, endTime = end, projectId = 7L)),
+            today = today,
+            zone = zone,
+            locale = Locale.US
+        )
+
+        val todayDetail = analytics.dailyDetailsByDate[today]!!
+        assertEquals(30 * 60_000L, todayDetail.totalMillis)
+        assertEquals(1, todayDetail.sessionCount)
+        assertEquals(1, todayDetail.projectTotals.size)
+        assertEquals(7L, todayDetail.projectTotals.first().projectId)
     }
 
     private fun session(
