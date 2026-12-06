@@ -1,6 +1,6 @@
 # StudyTrack ⏱️📚
 
-**Versione 1.5.0** — app Android offline per monitorare sessioni di studio, con notifica del timer, obiettivo giornaliero personalizzabile, analisi della produttività e backup portabile.
+**Versione 1.6.0** — app Android offline per monitorare sessioni di studio, con notifica del timer, obiettivo giornaliero personalizzabile, analisi della produttività e backup portabile.
 
 **StudyTrack** is a Toggl Track-style study time tracker for Android, designed to help students and self-learners track focus sessions, analyze productivity patterns, and stay accountable. Built with 100% Kotlin, Jetpack Compose, Material 3, and Clean Architecture.
 

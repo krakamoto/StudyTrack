@@ -40,20 +40,19 @@ jobs:
         uses: softprops/action-gh-release@v2
         if: github.ref == 'refs/heads/main'
         with:
-          tag_name: v1.5.0
-          name: "StudyTrack v1.5.0 (Daily Goal & Productivity Research)"
+          tag_name: v1.6.0
+          name: "StudyTrack v1.6.0 (Calendario Heatmap & Produttività Avanzata)"
           body: |
-            ### ⏱️ StudyTrack v1.5.0 — Daily Goal & Productivity Research
+            ### ⏱️ StudyTrack v1.6.0 — Calendario Heatmap & Produttività Avanzata
 
             Novità:
-            - 🎯 **Obiettivo giornaliero configurabile** da 30 minuti a 4 ore.
-            - 📊 **Focus Score ponderato sulle ore**: il 50% dipende dal completamento
-              dell'obiettivo, con credito parziale per ogni ora studiata.
-            - 🔥 **Streak obiettivo**: giorni consecutivi in cui il target viene raggiunto.
-            - 📈 **Grafico 7 giorni** del completamento dell'obiettivo giornaliero.
-            - 🧠 **Consigli basati sulla ricerca**: blocchi focalizzati, pause,
-              pratica distribuita e goal setting specifico.
-            - 🔔 Notifiche del timer con cronometro live e azione Ferma.
+            - 🟩 **Calendario di studio (Rosso → Verde)**: vista mensile navigabile e vista compatta **3 Mesi** stile GitHub, con dettaglio giornaliero al tap (ore vs obiettivo, sessioni e materie).
+            - ⏱️ **Progresso obiettivo live nel Timer**: barra di avanzamento in tempo reale mentre studi.
+            - 🛌 **Giorni di riposo pianificati**: configurabili in Impostazioni; restano neutri sul calendario, preservano la streak e non penalizzano il Focus Score.
+            - 📈 **Soglia obiettivo & Feriali vs Weekend**: linea obiettivo nei grafici a 7 e 14 giorni e confronto media feriali vs weekend.
+            - 🧠 **Qualità delle sessioni & Deep Work %**: istogramma durate (`<15m`, `15-30m`, `30-60m`, `>60m`) e percentuale di sessioni Deep Work (≥25m).
+            - 🏆 **Record personali**: miglior streak obiettivo di sempre, giorno record, sessione più lunga e media giornaliera del mese.
+            - 🎯 **Obiettivi ore & data esame per Progetto**: barra avanzamento, conto alla rovescia e ritmo giornaliero consigliato.
 
             Scarica `app-debug.apk` qui sotto per installarlo sul tuo smartphone Android.
           files: app/build/outputs/apk/debug/*.apk
